@@ -42,3 +42,6 @@ example
 # generated native folders
 /ios
 /android
+
+# Claude Code agent worktrees (scratch checkouts for background subagents)
+.claude/worktrees/
