@@ -32,6 +32,15 @@ function itemDocId(mediaType: MediaType, id: number) {
   return `${mediaType}-${id}`;
 }
 
+// Prototype "beta" : chaque membre garde sa propre note (voir
+// communityRatings.ts) — le document partagé ne doit plus porter de
+// "rating" qui serait écrasé par le prochain membre à noter ce titre, donc
+// on force 0 ici pour ne jamais y écrire une valeur qui aurait l'air
+// significative alors qu'elle ne représente la note de personne.
+function stripRating(item: WatchlistItem): WatchlistItem {
+  return { ...item, rating: 0 };
+}
+
 // Firestore's first network round-trip after a cold start (fresh gRPC/
 // long-polling channel) is prone to spurious transient failures — the SDK's
 // offline write queue can end up delivering the write anyway a moment
@@ -81,7 +90,10 @@ export async function createSharedList(items: WatchlistItem[]): Promise<string> 
     await withRetry(async () => {
       const itemsBatch = writeBatch(db);
       items.forEach((item) => {
-        itemsBatch.set(doc(db, "lists", code, "items", itemDocId(item.mediaType, item.id)), item);
+        itemsBatch.set(
+          doc(db, "lists", code, "items", itemDocId(item.mediaType, item.id)),
+          stripRating(item)
+        );
       });
       await itemsBatch.commit();
     });
@@ -123,7 +135,7 @@ export async function joinSharedList(
       localOnlyItems.forEach((item) => {
         batch.set(
           doc(db, "lists", normalizedCode, "items", itemDocId(item.mediaType, item.id)),
-          item
+          stripRating(item)
         );
       });
       await batch.commit();
@@ -153,7 +165,7 @@ export function subscribeToSharedList(
 export async function upsertRemoteItem(listId: string, item: WatchlistItem): Promise<void> {
   await setDoc(
     doc(getFirebaseDb(), "lists", listId, "items", itemDocId(item.mediaType, item.id)),
-    item
+    stripRating(item)
   );
 }
 
@@ -173,17 +185,6 @@ export async function setRemoteStatus(
 ): Promise<void> {
   await updateDoc(doc(getFirebaseDb(), "lists", listId, "items", itemDocId(mediaType, id)), {
     status,
-  });
-}
-
-export async function setRemoteRating(
-  listId: string,
-  mediaType: MediaType,
-  id: number,
-  rating: number
-): Promise<void> {
-  await updateDoc(doc(getFirebaseDb(), "lists", listId, "items", itemDocId(mediaType, id)), {
-    rating,
   });
 }
 

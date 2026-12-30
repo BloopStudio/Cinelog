@@ -8,7 +8,6 @@ import {
   leaveSharedList as leaveSharedListRemote,
   removeRemoteItem,
   setRemoteCurrentSeason,
-  setRemoteRating,
   setRemoteRuntimeMinutes,
   setRemoteStatus,
   setRemoteWatchedAt,
@@ -129,7 +128,17 @@ export function WatchlistProvider({ children }: { children: ReactNode }) {
         unsubscribe = subscribeToSharedList(
           sharedListId,
           (remoteItems) => {
-            setItems(remoteItems);
+            // Prototype "beta" : "rating" reste propre à chaque membre (voir
+            // communityRatings.ts) — un film partagé a un statut/une date
+            // vue en commun, mais pas "la" note : la valeur distante de ce
+            // champ est ignorée pour ne jamais écraser la note perso de ce
+            // membre avec celle d'un autre.
+            setItems((prev) =>
+              remoteItems.map((remote) => ({
+                ...remote,
+                rating: prev.find((entry) => sameEntry(entry, remote.mediaType, remote.id))?.rating ?? 0,
+              }))
+            );
             setSyncState("synced");
           },
           // "permission-denied" here means the security rules refused the
@@ -199,10 +208,13 @@ export function WatchlistProvider({ children }: { children: ReactNode }) {
         }
       },
       setRating: async (mediaType, id, rating) => {
+        // Prototype "beta" : la note reste propre à chaque membre d'une
+        // liste partagée (chacun la sienne, voir communityRatings.ts) — on
+        // ne l'écrit plus sur le document partagé (qui serait sinon
+        // écrasée par la prochaine personne qui note ce même titre).
         setItems((prev) =>
           prev.map((entry) => (sameEntry(entry, mediaType, id) ? { ...entry, rating } : entry))
         );
-        if (sharedListId) await setRemoteRating(sharedListId, mediaType, id, rating);
       },
       setCurrentSeason: async (mediaType, id, season) => {
         setItems((prev) =>
@@ -238,7 +250,15 @@ export function WatchlistProvider({ children }: { children: ReactNode }) {
         const mergedItems = await joinSharedListRemote(code, items);
         const normalizedCode = code.trim().toUpperCase();
         await saveSharedListId(normalizedCode);
-        setItems(mergedItems);
+        // Prototype "beta" : garde sa propre note (ou 0 si jamais notée)
+        // plutôt que celle, potentiellement d'un autre membre, qui vient
+        // avec le document partagé — voir subscribeToSharedList plus haut.
+        setItems(
+          mergedItems.map((item) => ({
+            ...item,
+            rating: items.find((entry) => sameEntry(entry, item.mediaType, item.id))?.rating ?? 0,
+          }))
+        );
         setSharedListId(normalizedCode);
       },
       leaveSharedList: async () => {
