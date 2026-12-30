@@ -1,6 +1,7 @@
-import { createContext, useContext, useEffect, useMemo, useState, type ReactNode } from "react";
+import { createContext, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 
 import { ensureSignedIn } from "@/services/firebase";
+import { backupWatchlist, restoreWatchlist } from "@/services/personalBackup";
 import {
   createSharedList as createSharedListRemote,
   joinSharedList as joinSharedListRemote,
@@ -71,6 +72,41 @@ export function WatchlistProvider({ children }: { children: ReactNode }) {
       saveWatchlist(items);
     }
   }, [items, isLoading]);
+
+  // Prototype "beta" : sur un appareil neuf (réinstallation ou changement
+  // de téléphone) sans code de liste partagée, le stockage local démarre
+  // vide — on tente alors de récupérer la dernière sauvegarde en ligne.
+  // restoredRef dedupe cette tentative à une seule fois par montage, pour
+  // ne pas re-déclencher un appel réseau à chaque fois que `items` reste
+  // vide (ex: un nouvel utilisateur qui n'a vraiment encore rien ajouté).
+  const restoredRef = useRef(false);
+  useEffect(() => {
+    if (isLoading || sharedListId || items.length > 0 || restoredRef.current) return;
+    restoredRef.current = true;
+
+    restoreWatchlist()
+      .then((restored) => {
+        if (restored && restored.length > 0) setItems(restored);
+      })
+      .catch(() => {
+        // silencieux : l'utilisateur garde simplement sa liste locale vide
+      });
+  }, [isLoading, sharedListId, items.length]);
+
+  // Sauvegarde automatique en ligne de la liste perso (prototype "beta"),
+  // pour tout le monde — pas seulement les utilisateurs de "Partager ma
+  // liste", qui ont déjà leur propre synchro via `sharedListId`. Debounced
+  // pour ne pas écrire à chaque frappe/changement rapide (ex: plusieurs
+  // notes mises à la suite).
+  useEffect(() => {
+    if (isLoading || sharedListId) return;
+    const timeout = setTimeout(() => {
+      backupWatchlist(items).catch(() => {
+        // silencieux : la sauvegarde en ligne réessaiera au prochain changement
+      });
+    }, 2000);
+    return () => clearTimeout(timeout);
+  }, [items, isLoading, sharedListId]);
 
   // Once a shared list is joined/created, its id is cached locally (see
   // saveSharedListId) so this reconnects automatically on every launch —

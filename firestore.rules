@@ -25,5 +25,34 @@ service cloud.firestore {
           exists(/databases/$(database)/documents/lists/$(listId)/members/$(request.auth.uid));
       }
     }
+
+    // --- Prototype "beta" (note communautaire + sauvegarde auto) ---
+    // Collections totalement séparées de "lists" (utilisée par l'app en
+    // prod) : même projet/base Firestore, mais aucun risque de toucher aux
+    // données ou règles existantes. À coller à la suite des règles
+    // ci-dessus tant que le prototype n'a pas remplacé "Partager ma liste".
+
+    // Sauvegarde automatique de la liste perso (un doc par utilisateur
+    // anonyme) — sert à récupérer sa liste après un changement de
+    // téléphone ou une réinstallation, sans code à ressaisir.
+    match /beta_backups/{uid} {
+      allow read, write: if request.auth != null && request.auth.uid == uid;
+    }
+
+    // Note communautaire par film : un doc agrégat (somme/compte) et,
+    // dessous, la note individuelle de chaque utilisateur (nécessaire pour
+    // recalculer l'agrégat quand quelqu'un change ou retire sa note).
+    match /beta_ratings/{ratingId} {
+      allow read: if request.auth != null;
+      // Même niveau de confiance que le reste de l'app (ex. "lists/items"
+      // ci-dessus) : pas de validation serveur du calcul somme/compte à ce
+      // stade prototype.
+      allow write: if request.auth != null;
+
+      match /users/{uid} {
+        allow read: if request.auth != null;
+        allow write: if request.auth != null && request.auth.uid == uid;
+      }
+    }
   }
 }

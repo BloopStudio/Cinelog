@@ -174,7 +174,12 @@ jobs:
         # renommé/créé une autre piste fermée, remplace la valeur ci-dessous
         # par son nom exact (visible dans l'URL de la piste sur la Play
         # Console).
-        if: env.HAS_KEYSTORE == 'true' && env.HAS_PLAY_STORE == 'true'
+        # github.ref gate: le déclenchement "push" est déjà limité à main
+        # (voir "on:" plus haut), mais workflow_dispatch peut être lancé
+        # manuellement sur n'importe quelle branche (ex. beta) — sans ce
+        # garde-fou, un lancement manuel là-dessus publierait quand même
+        # sur le Play Store.
+        if: env.HAS_KEYSTORE == 'true' && env.HAS_PLAY_STORE == 'true' && github.ref == 'refs/heads/main'
         uses: r0adkll/upload-google-play@v1
         with:
           serviceAccountJson: ${{ env.PLAY_STORE_SERVICE_ACCOUNT_PATH }}
