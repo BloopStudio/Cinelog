@@ -6,21 +6,25 @@ const androidVersionCode = Number(process.env.ANDROID_VERSION_CODE) || 1;
 /** @type {import('expo/config').ExpoConfig} */
 module.exports = {
   expo: {
-    name: "CinéLog",
+    // Branche "beta" : id d'app, nom et scheme différents de la prod pour
+    // que ce build s'installe À CÔTÉ de l'app Play Store sur un téléphone
+    // de test au lieu de l'écraser (même package + même clé de signature
+    // release = Android traite ça comme une mise à jour de l'app en place).
+    name: "CinéLog Beta",
     slug: "cinelog",
     version: String(androidVersionCode),
     orientation: "portrait",
     icon: "./assets/images/icon.png",
-    scheme: "cinelog",
+    scheme: "cinelogbeta",
     userInterfaceStyle: "dark",
     backgroundColor: "#0B0F14",
     ios: {
-      bundleIdentifier: "com.bloopstudio.cinelog",
+      bundleIdentifier: "com.bloopstudio.cinelog.beta",
       icon: "./assets/images/icon.png",
       supportsTablet: true,
     },
     android: {
-      package: "com.bloopstudio.cinelog",
+      package: "com.bloopstudio.cinelog.beta",
       versionCode: androidVersionCode,
       adaptiveIcon: {
         backgroundColor: "#0B0F14",
