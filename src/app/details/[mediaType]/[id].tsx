@@ -16,6 +16,12 @@ import { STATUS_LABELS, STATUS_ORDER } from "@/constants/status";
 import { useToast } from "@/context/ToastContext";
 import { useWatchlist } from "@/context/WatchlistContext";
 import {
+  clearMyRating,
+  setMyRating,
+  subscribeToCommunityRating,
+  type CommunityRating,
+} from "@/services/communityRatings";
+import {
   estimateRuntimeMinutes,
   getCollectionMovies,
   getDetails,
@@ -50,8 +56,20 @@ export default function DetailsScreen() {
   const [collectionMovies, setCollectionMovies] = useState<TMDBSearchResult[]>([]);
   const [isDateModalVisible, setIsDateModalVisible] = useState(false);
   const [draftDate, setDraftDate] = useState(() => new Date());
+  // Prototype "beta" : moyenne communautaire pour ce titre, mise à jour en
+  // direct pendant que d'autres utilisateurs notent le même film/série.
+  const [communityRating, setCommunityRating] = useState<CommunityRating>({
+    average: null,
+    count: 0,
+  });
 
   const listItem = getItem(mediaType, id);
+
+  useEffect(() => {
+    return subscribeToCommunityRating(mediaType, id, setCommunityRating, () => {
+      // silencieux : la moyenne communautaire reste simplement absente de l'écran
+    });
+  }, [mediaType, id]);
 
   const commitWatchedDate = async (date: Date) => {
     const floor = details && getReleaseDateFloor(details);
@@ -167,6 +185,13 @@ export default function DetailsScreen() {
         runtimeMinutes: await estimateRuntimeMinutes(details, mediaType),
       });
     }
+
+    // Prototype "beta" : répercute la note sur l'agrégat communautaire, en
+    // best-effort — un échec réseau ne doit pas bloquer la note locale.
+    (rating > 0 ? setMyRating(mediaType, id, rating) : clearMyRating(mediaType, id)).catch(() => {
+      // silencieux : la note locale est déjà enregistrée, seule la moyenne
+      // communautaire n'est pas à jour pour cette fois
+    });
   };
 
   const handleSeasonChange = async (season: number) => {
@@ -247,6 +272,11 @@ export default function DetailsScreen() {
           <View className="mt-5">
             <Text className="mb-2 text-sm font-semibold text-text-secondary">Ma note</Text>
             <RatingStars rating={listItem?.rating ?? 0} onChange={handleRatingChange} size={28} />
+            <Text className="mt-2 text-xs text-text-secondary">
+              {communityRating.count > 0
+                ? `Moyenne communautaire : ${communityRating.average!.toFixed(1)} (${communityRating.count} avis)`
+                : "Pas encore d'avis communautaire (bêta)"}
+            </Text>
           </View>
 
           <View className="mt-5">
@@ -429,6 +459,9 @@ export default function DetailsScreen() {
             <Pressable
               onPress={async () => {
                 await removeItem(mediaType, id);
+                clearMyRating(mediaType, id).catch(() => {
+                  // silencieux : le retrait local a déjà eu lieu
+                });
                 showToast("Retiré de ta liste");
                 router.back();
               }}
