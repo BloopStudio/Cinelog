@@ -61,15 +61,31 @@ export async function createSharedList(items: WatchlistItem[]): Promise<string> 
   const code = generateListCode();
   const db = getFirebaseDb();
 
+  // The "members/{uid}" doc must be committed (and therefore visible to the
+  // security rules' exists() check) before any "items" doc is written:
+  // exists()/get() inside a rule only see the database state as of the
+  // start of the current batch/transaction, never writes staged earlier in
+  // that same atomic commit. Writing both in one batch makes the "items"
+  // writes fail with "Missing or insufficient permissions." because the
+  // membership doc isn't visible yet when the rule for "items" is
+  // evaluated. Splitting this into two sequential, awaited batches (same
+  // pattern as joinSharedList below) fixes that.
   await withRetry(async () => {
-    const batch = writeBatch(db);
-    batch.set(doc(db, "lists", code), { code, createdAt: serverTimestamp() });
-    batch.set(doc(db, "lists", code, "members", user.uid), { joinedAt: serverTimestamp() });
-    items.forEach((item) => {
-      batch.set(doc(db, "lists", code, "items", itemDocId(item.mediaType, item.id)), item);
-    });
-    await batch.commit();
+    const setupBatch = writeBatch(db);
+    setupBatch.set(doc(db, "lists", code), { code, createdAt: serverTimestamp() });
+    setupBatch.set(doc(db, "lists", code, "members", user.uid), { joinedAt: serverTimestamp() });
+    await setupBatch.commit();
   });
+
+  if (items.length > 0) {
+    await withRetry(async () => {
+      const itemsBatch = writeBatch(db);
+      items.forEach((item) => {
+        itemsBatch.set(doc(db, "lists", code, "items", itemDocId(item.mediaType, item.id)), item);
+      });
+      await itemsBatch.commit();
+    });
+  }
 
   return code;
 }
