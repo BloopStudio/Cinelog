@@ -5,6 +5,7 @@ import type { WatchlistItem } from "@/types";
 const WATCHLIST_KEY = "@cinelog/watchlist";
 const SHARED_LIST_ID_KEY = "@cinelog/shared-list-id";
 const WATCHED_DATE_FIX_KEY = "@cinelog/watched-date-fix-v1";
+const COMMUNITY_RATINGS_BACKFILL_KEY = "@cinelog/community-ratings-backfill-v1";
 
 export async function loadWatchlist(): Promise<WatchlistItem[]> {
   const raw = await AsyncStorage.getItem(WATCHLIST_KEY);
@@ -41,4 +42,15 @@ export async function loadWatchedDateFixDone(): Promise<boolean> {
 
 export async function saveWatchedDateFixDone(): Promise<void> {
   await AsyncStorage.setItem(WATCHED_DATE_FIX_KEY, "true");
+}
+
+// One-shot migration flag: reports every already-rated title into the
+// community rating aggregate once, so ratings set before that feature
+// existed count toward the average without the user re-rating anything.
+export async function loadCommunityRatingsBackfillDone(): Promise<boolean> {
+  return (await AsyncStorage.getItem(COMMUNITY_RATINGS_BACKFILL_KEY)) === "true";
+}
+
+export async function saveCommunityRatingsBackfillDone(): Promise<void> {
+  await AsyncStorage.setItem(COMMUNITY_RATINGS_BACKFILL_KEY, "true");
 }

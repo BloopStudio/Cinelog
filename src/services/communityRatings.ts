@@ -58,6 +58,7 @@ export function subscribeToCommunityRating(
 // nouvelle note — sinon changer sa note de 3 à 5 compterait deux votes au
 // lieu de remplacer le seul vote de cet utilisateur.
 export async function setMyRating(mediaType: MediaType, id: number, rating: number): Promise<void> {
+  if (rating <= 0) return clearMyRating(mediaType, id);
   const user = await ensureSignedIn();
   const db = getFirebaseDb();
   const ratingRef = doc(db, RATINGS_COLLECTION, ratingDocId(mediaType, id));

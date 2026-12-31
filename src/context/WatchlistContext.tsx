@@ -1,5 +1,6 @@
 import { createContext, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 
+import { setMyRating } from "@/services/communityRatings";
 import { ensureSignedIn } from "@/services/firebase";
 import { backupWatchlist, restoreWatchlist } from "@/services/personalBackup";
 import {
@@ -15,9 +16,11 @@ import {
   upsertRemoteItem,
 } from "@/services/sharedList";
 import {
+  loadCommunityRatingsBackfillDone,
   loadSharedListId,
   loadWatchedDateFixDone,
   loadWatchlist,
+  saveCommunityRatingsBackfillDone,
   saveSharedListId,
   saveWatchedDateFixDone,
   saveWatchlist,
@@ -79,8 +82,21 @@ export function WatchlistProvider({ children }: { children: ReactNode }) {
   // ne pas re-déclencher un appel réseau à chaque fois que `items` reste
   // vide (ex: un nouvel utilisateur qui n'a vraiment encore rien ajouté).
   const restoredRef = useRef(false);
+  // Le backfill des notes (plus bas) a besoin de savoir que cette tentative
+  // de restauration est bien terminée avant de décider qu'il n'y a "rien à
+  // backfiller" — sinon, sur un appareil neuf, il risque de s'exécuter sur
+  // `items` encore vide (avant que restoreWatchlist n'ait eu le temps de le
+  // remplir) et de se marquer "fait" pour toujours sans avoir rien renvoyé.
+  const [restoreSettled, setRestoreSettled] = useState(false);
   useEffect(() => {
-    if (isLoading || sharedListId || items.length > 0 || restoredRef.current) return;
+    if (isLoading || restoredRef.current) return;
+
+    if (sharedListId || items.length > 0) {
+      restoredRef.current = true;
+      // Déféré (pas d'appel setState synchrone dans le corps de l'effet)
+      Promise.resolve().then(() => setRestoreSettled(true));
+      return;
+    }
     restoredRef.current = true;
 
     restoreWatchlist()
@@ -89,7 +105,8 @@ export function WatchlistProvider({ children }: { children: ReactNode }) {
       })
       .catch(() => {
         // silencieux : l'utilisateur garde simplement sa liste locale vide
-      });
+      })
+      .finally(() => setRestoreSettled(true));
   }, [isLoading, sharedListId, items.length]);
 
   // Sauvegarde automatique en ligne de la liste perso (prototype "beta"),
@@ -306,6 +323,48 @@ export function WatchlistProvider({ children }: { children: ReactNode }) {
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [isLoading]);
+
+  // One-time backfill : les notes déjà mises avant que la moyenne
+  // communautaire n'existe doivent y compter sans que l'utilisateur ait à
+  // re-noter quoi que ce soit. setMyRating ajuste par différence avec la
+  // contribution précédente de cet utilisateur (voir communityRatings.ts),
+  // donc le rejouer n'importe plus qu'une fois est sans risque — mais le
+  // flag évite quand même de refaire ces écritures à chaque lancement.
+  // Attend restoreSettled (pas seulement isLoading) : sur un appareil neuf,
+  // `items` est encore vide tant que la restauration en ligne n'a pas
+  // répondu, et backfiller sur une liste vide marquerait ce correctif
+  // "fait" pour toujours sans avoir rien renvoyé.
+  useEffect(() => {
+    if (isLoading || !restoreSettled) return;
+    let cancelled = false;
+
+    (async () => {
+      if (await loadCommunityRatingsBackfillDone()) return;
+
+      // Écritures espacées (pas en rafale) : une transaction par titre déjà
+      // noté, l'une après l'autre sur CET appareil — pour rester gentil
+      // avec Firestore même le jour où ce correctif touche tous les
+      // utilisateurs en prod d'un coup (ex: titres très populaires notés
+      // par beaucoup de monde en même temps).
+      const rated = items.filter((item) => item.rating > 0);
+      for (const item of rated) {
+        if (cancelled) return;
+        try {
+          await setMyRating(item.mediaType, item.id, item.rating);
+        } catch {
+          // best-effort : un échec sur un titre ne bloque pas les autres
+        }
+        await new Promise((resolve) => setTimeout(resolve, 300));
+      }
+
+      if (!cancelled) await saveCommunityRatingsBackfillDone();
+    })();
+
+    return () => {
+      cancelled = true;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [isLoading, restoreSettled]);
 
   return <WatchlistContext.Provider value={value}>{children}</WatchlistContext.Provider>;
 }
