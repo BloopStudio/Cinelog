@@ -1,16 +1,31 @@
 import "@/global.css";
 
+import * as SplashScreen from "expo-splash-screen";
 import { Stack } from "expo-router";
 import { StatusBar } from "expo-status-bar";
 import * as SystemUI from "expo-system-ui";
-import { useEffect } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { GestureHandlerRootView } from "react-native-gesture-handler";
 import { SafeAreaProvider } from "react-native-safe-area-context";
 
+import { BloopStudioSplash } from "@/components/BloopStudioSplash";
 import { ToastProvider } from "@/context/ToastContext";
 import { WatchlistProvider } from "@/context/WatchlistContext";
 
+// Garde le splash natif statique (image fixe, voir app.config.js) affiché
+// jusqu'à ce que notre propre écran de chargement animé (contour puis
+// remplissage du texte) soit prêt à prendre le relais ci-dessous — sinon
+// Expo Router le masquerait de lui-même dès que ce layout a fini de monter,
+// avant même le premier rendu de BloopStudioSplash.
+SplashScreen.preventAutoHideAsync();
+
 export default function RootLayout() {
+  const [showSplash, setShowSplash] = useState(true);
+
+  const onRootViewReady = useCallback(() => {
+    SplashScreen.hideAsync();
+  }, []);
+
   useEffect(() => {
     // The Android nav bar is configured transparent (Expo's default), so
     // any screen area we don't explicitly paint dark shows this native
@@ -20,7 +35,7 @@ export default function RootLayout() {
   }, []);
 
   return (
-    <GestureHandlerRootView style={{ flex: 1 }}>
+    <GestureHandlerRootView style={{ flex: 1 }} onLayout={onRootViewReady}>
       <SafeAreaProvider>
         <WatchlistProvider>
           <ToastProvider>
@@ -50,6 +65,9 @@ export default function RootLayout() {
                 }}
               />
             </Stack>
+            {showSplash ? (
+              <BloopStudioSplash onFinish={() => setShowSplash(false)} />
+            ) : null}
           </ToastProvider>
         </WatchlistProvider>
       </SafeAreaProvider>
