@@ -1,5 +1,5 @@
-import { useEffect } from "react";
-import { StyleSheet, View } from "react-native";
+import { useEffect, useState } from "react";
+import { StyleSheet, Text, View, type LayoutChangeEvent } from "react-native";
 import Animated, {
   Easing,
   runOnJS,
@@ -11,7 +11,8 @@ import Animated, {
 import Svg, { Text as SvgText } from "react-native-svg";
 
 const TEXT = "Bloop Studio";
-const STAGE_WIDTH = 260;
+const FONT_SIZE = 30;
+const FONT_WEIGHT = "700";
 const STAGE_HEIGHT = 56;
 const DRAW_DURATION = 1400;
 const FILL_DELAY = 150;
@@ -34,17 +35,28 @@ interface BloopStudioSplashProps {
 // réelle en-dessous continue de charger pendant ce temps, voir
 // _layout.tsx).
 export function BloopStudioSplash({ onFinish }: BloopStudioSplashProps) {
+  // La largeur réelle du mot (dépend de la police/plateforme) est mesurée
+  // via un <Text> RN invisible avant tout affichage : sans ça, une largeur
+  // de scène devinée ne correspond pas à la largeur réellement dessinée et
+  // le mot se retrouve collé à gauche de sa boîte centrée au lieu d'être
+  // centré à l'écran.
+  const [stageWidth, setStageWidth] = useState<number | null>(null);
   const revealWidth = useSharedValue(0);
   const fillOpacity = useSharedValue(0);
 
+  const onMeasure = (event: LayoutChangeEvent) => {
+    setStageWidth((current) => current ?? Math.ceil(event.nativeEvent.layout.width));
+  };
+
   useEffect(() => {
+    if (stageWidth === null) return;
     let holdTimeout: ReturnType<typeof setTimeout> | undefined;
     const scheduleFinish = () => {
       holdTimeout = setTimeout(onFinish, HOLD_DURATION);
     };
 
     revealWidth.value = withTiming(
-      STAGE_WIDTH,
+      stageWidth,
       { duration: DRAW_DURATION, easing: Easing.inOut(Easing.cubic) },
       (drawFinished) => {
         if (!drawFinished) return;
@@ -58,34 +70,51 @@ export function BloopStudioSplash({ onFinish }: BloopStudioSplashProps) {
     );
 
     return () => clearTimeout(holdTimeout);
-  }, [revealWidth, fillOpacity, onFinish]);
+  }, [stageWidth, revealWidth, fillOpacity, onFinish]);
 
   const revealStyle = useAnimatedStyle(() => ({ width: revealWidth.value }));
   const fillStyle = useAnimatedStyle(() => ({ opacity: fillOpacity.value }));
 
-  const outline = (
-    <Svg width={STAGE_WIDTH} height={STAGE_HEIGHT}>
-      <SvgText
-        x="0"
-        y={STAGE_HEIGHT - 16}
-        fontSize={30}
-        fontWeight="700"
-        fill="transparent"
-        stroke="#F5F7FA"
-        strokeWidth={1}
-      >
-        {TEXT}
-      </SvgText>
-    </Svg>
-  );
+  if (stageWidth === null) {
+    return (
+      <View style={styles.container}>
+        <Text
+          onLayout={onMeasure}
+          style={{ opacity: 0, fontSize: FONT_SIZE, fontWeight: FONT_WEIGHT }}
+        >
+          {TEXT}
+        </Text>
+      </View>
+    );
+  }
 
   return (
     <View style={styles.container}>
-      <View style={styles.stage}>
-        <Animated.View style={[styles.reveal, revealStyle]}>{outline}</Animated.View>
+      <View style={{ width: stageWidth, height: STAGE_HEIGHT }}>
+        <Animated.View style={[styles.reveal, revealStyle]}>
+          <Svg width={stageWidth} height={STAGE_HEIGHT}>
+            <SvgText
+              x="0"
+              y={STAGE_HEIGHT - 16}
+              fontSize={FONT_SIZE}
+              fontWeight={FONT_WEIGHT}
+              fill="transparent"
+              stroke="#F5F7FA"
+              strokeWidth={1}
+            >
+              {TEXT}
+            </SvgText>
+          </Svg>
+        </Animated.View>
         <Animated.View style={[styles.fillLayer, fillStyle]}>
-          <Svg width={STAGE_WIDTH} height={STAGE_HEIGHT}>
-            <SvgText x="0" y={STAGE_HEIGHT - 16} fontSize={30} fontWeight="700" fill="#F5F7FA">
+          <Svg width={stageWidth} height={STAGE_HEIGHT}>
+            <SvgText
+              x="0"
+              y={STAGE_HEIGHT - 16}
+              fontSize={FONT_SIZE}
+              fontWeight={FONT_WEIGHT}
+              fill="#F5F7FA"
+            >
               {TEXT}
             </SvgText>
           </Svg>
@@ -105,10 +134,6 @@ const styles = StyleSheet.create({
     backgroundColor: "#0B0F14",
     alignItems: "center",
     justifyContent: "center",
-  },
-  stage: {
-    width: STAGE_WIDTH,
-    height: STAGE_HEIGHT,
   },
   reveal: {
     position: "absolute",

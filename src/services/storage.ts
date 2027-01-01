@@ -5,7 +5,11 @@ import type { WatchlistItem } from "@/types";
 const WATCHLIST_KEY = "@cinelog/watchlist";
 const SHARED_LIST_ID_KEY = "@cinelog/shared-list-id";
 const WATCHED_DATE_FIX_KEY = "@cinelog/watched-date-fix-v1";
-const COMMUNITY_RATINGS_BACKFILL_KEY = "@cinelog/community-ratings-backfill-v1";
+// v2 : la v1 pouvait se marquer "faite" même quand aucune note n'avait pu
+// être envoyée (ex: écriture Firestore en échec) — la clé change pour que
+// tout le monde retente, cette fois avec la retenue du flag corrigée (voir
+// WatchlistContext.tsx).
+const COMMUNITY_RATINGS_BACKFILL_KEY = "@cinelog/community-ratings-backfill-v2";
 
 export async function loadWatchlist(): Promise<WatchlistItem[]> {
   const raw = await AsyncStorage.getItem(WATCHLIST_KEY);
