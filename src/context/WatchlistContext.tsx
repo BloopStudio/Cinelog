@@ -346,18 +346,23 @@ export function WatchlistProvider({ children }: { children: ReactNode }) {
       // avec Firestore même le jour où ce correctif touche tous les
       // utilisateurs en prod d'un coup (ex: titres très populaires notés
       // par beaucoup de monde en même temps).
+      let hadFailure = false;
       const rated = items.filter((item) => item.rating > 0);
       for (const item of rated) {
         if (cancelled) return;
         try {
           await setMyRating(item.mediaType, item.id, item.rating);
         } catch {
-          // best-effort : un échec sur un titre ne bloque pas les autres
+          // Pas bloquant pour les autres titres, mais on ne doit pas se
+          // marquer "fait" ci-dessous : sinon ce titre ne sera plus jamais
+          // retenté (ex: écriture refusée parce que les règles Firestore ne
+          // sont pas encore en place au moment précis de ce lancement).
+          hadFailure = true;
         }
         await new Promise((resolve) => setTimeout(resolve, 300));
       }
 
-      if (!cancelled) await saveCommunityRatingsBackfillDone();
+      if (!cancelled && !hadFailure) await saveCommunityRatingsBackfillDone();
     })();
 
     return () => {
