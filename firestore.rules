@@ -40,18 +40,56 @@ service cloud.firestore {
     }
 
     // Note communautaire par film : un doc agrégat (somme/compte) et,
-    // dessous, la note individuelle de chaque utilisateur (nécessaire pour
-    // recalculer l'agrégat quand quelqu'un change ou retire sa note).
+    // dessous, la note individuelle de chaque utilisateur. Les deux ne
+    // peuvent être modifiés qu'ensemble : la somme et le compte doivent
+    // bouger exactement comme la note de celui qui écrit (getAfter = état
+    // après la transaction). Impossible donc d'écrire une moyenne à la main.
     match /beta_ratings/{ratingId} {
+      function aggregate() {
+        return /databases/$(database)/documents/beta_ratings/$(ratingId);
+      }
+      function myVote() {
+        return /databases/$(database)/documents/beta_ratings/$(ratingId)/users/$(request.auth.uid);
+      }
+      function voteBefore() {
+        return exists(myVote()) ? get(myVote()).data.rating : 0;
+      }
+      function voteAfter() {
+        return existsAfter(myVote()) ? getAfter(myVote()).data.rating : 0;
+      }
+      function sumBefore() {
+        return exists(aggregate()) ? get(aggregate()).data.sum : 0;
+      }
+      function countBefore() {
+        return exists(aggregate()) ? get(aggregate()).data.count : 0;
+      }
+      function sumAfter() {
+        return existsAfter(aggregate()) ? getAfter(aggregate()).data.sum : 0;
+      }
+      function countAfter() {
+        return existsAfter(aggregate()) ? getAfter(aggregate()).data.count : 0;
+      }
+      function consistent() {
+        return sumAfter() == sumBefore() + voteAfter() - voteBefore()
+          && countAfter() == countBefore()
+             + (voteAfter() > 0 ? 1 : 0) - (voteBefore() > 0 ? 1 : 0);
+      }
+
       allow read: if request.auth != null;
-      // Même niveau de confiance que le reste de l'app (ex. "lists/items"
-      // ci-dessus) : pas de validation serveur du calcul somme/compte à ce
-      // stade prototype.
-      allow write: if request.auth != null;
+      allow create, update: if request.auth != null
+        && request.resource.data.keys().hasOnly(['sum', 'count'])
+        && consistent();
 
       match /users/{uid} {
         allow read: if request.auth != null;
-        allow write: if request.auth != null && request.auth.uid == uid;
+        allow create, update: if request.auth != null && request.auth.uid == uid
+          && request.resource.data.keys().hasOnly(['rating', 'updatedAt'])
+          && request.resource.data.rating is number
+          && request.resource.data.rating >= 0.5
+          && request.resource.data.rating <= 5
+          && consistent();
+        allow delete: if request.auth != null && request.auth.uid == uid
+          && consistent();
       }
     }
   }
