@@ -9,6 +9,7 @@ import { GestureHandlerRootView } from "react-native-gesture-handler";
 import { SafeAreaProvider } from "react-native-safe-area-context";
 
 import { BloopStudioSplash } from "@/components/BloopStudioSplash";
+import { OverlayBackButton } from "@/components/OverlayBackButton";
 import { ToastProvider } from "@/context/ToastContext";
 import { WatchlistProvider } from "@/context/WatchlistContext";
 
@@ -44,7 +45,16 @@ export default function RootLayout() {
               <Stack.Screen name="(tabs)" />
               <Stack.Screen
                 name="details/[mediaType]/[id]"
-                options={{ headerShown: true, headerTitle: "", headerTransparent: true }}
+                options={{
+                  headerShown: true,
+                  headerTitle: "",
+                  headerTransparent: true,
+                  // La flèche native (sombre, sans fond) se perd sur les affiches :
+                  // on la remplace par un bouton lisible sur n'importe quelle image.
+                  headerBackVisible: false,
+                  headerLeft: ({ canGoBack }) =>
+                    canGoBack ? <OverlayBackButton /> : null,
+                }}
               />
               <Stack.Screen
                 name="actor/[id]"
