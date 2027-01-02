@@ -2,7 +2,7 @@ import { Ionicons } from "@expo/vector-icons";
 import * as DocumentPicker from "expo-document-picker";
 import { File } from "expo-file-system";
 import { useEffect, useRef, useState } from "react";
-import { Pressable, ScrollView, Text, View } from "react-native";
+import { Linking, Pressable, ScrollView, Text, View } from "react-native";
 
 import { useWatchlist } from "@/context/WatchlistContext";
 import {
@@ -10,6 +10,14 @@ import {
   readLetterboxdExport,
   type LetterboxdMatches,
 } from "@/services/letterboxd";
+
+const STEPS = [
+  "Ouvre letterboxd.com dans ton navigateur et connecte-toi (bouton ci-dessous).",
+  "Va dans Settings, onglet Data, puis touche « Export your data ».",
+  "Télécharge le fichier .zip proposé. Ne le décompresse pas.",
+  "Reviens ici, touche « Choisir le fichier » et sélectionne ce .zip (souvent dans Téléchargements).",
+  "Vérifie le résumé, puis touche « Importer ».",
+];
 
 type Step =
   | { name: "idle"; error?: string }
@@ -80,10 +88,22 @@ export default function ImportScreen() {
 
       {step.name === "idle" ? (
         <>
-          <Text className="text-text-secondary">
-            Sur letterboxd.com, va dans Settings puis Data et choisis « Export your data ».
-            Sélectionne ensuite ici le fichier .zip téléchargé, sans le décompresser.
-          </Text>
+          <View className="gap-3 rounded-xl border border-border p-4">
+            {STEPS.map((text, index) => (
+              <View key={text} className="flex-row gap-3">
+                <Text className="font-bold text-accent">{index + 1}.</Text>
+                <Text className="flex-1 text-text-primary">{text}</Text>
+              </View>
+            ))}
+          </View>
+          <Pressable
+            onPress={() => Linking.openURL("https://letterboxd.com/settings/data/")}
+            accessibilityRole="link"
+            className="flex-row items-center justify-center gap-2 rounded-xl border border-border py-3.5"
+          >
+            <Ionicons name="open-outline" size={20} color="#F5F7FA" />
+            <Text className="font-semibold text-text-primary">Ouvrir la page d&apos;export</Text>
+          </Pressable>
           {step.error ? <Text className="text-accent">{step.error}</Text> : null}
           <ActionButton icon="document-outline" label="Choisir le fichier" onPress={pickFile} />
         </>
