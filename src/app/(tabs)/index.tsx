@@ -147,9 +147,19 @@ export default function WatchlistScreen() {
             {filteredItems.length} titre{filteredItems.length > 1 ? "s" : ""} dans ta liste
           </Text>
         </View>
-        <Pressable onPress={() => router.push("/share")} hitSlop={8} className="p-1">
-          <Ionicons name="people-outline" size={24} color="#9AA5B1" />
-        </Pressable>
+        <View className="flex-row items-center gap-3">
+          <Pressable
+            onPress={() => router.push("/import")}
+            hitSlop={6}
+            accessibilityLabel="Importer depuis Letterboxd"
+            className="p-1"
+          >
+            <Ionicons name="download-outline" size={24} color="#9AA5B1" />
+          </Pressable>
+          <Pressable onPress={() => router.push("/share")} hitSlop={6} className="p-1">
+            <Ionicons name="people-outline" size={24} color="#9AA5B1" />
+          </Pressable>
+        </View>
       </View>
 
       <View className="gap-3 pb-3 pt-3">

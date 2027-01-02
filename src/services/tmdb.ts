@@ -71,6 +71,25 @@ export async function searchMulti(query: string, page = 1): Promise<SearchPage> 
   };
 }
 
+export interface MovieMatch {
+  id: number;
+  title: string;
+  original_title: string;
+  release_date?: string;
+  poster_path: string | null;
+}
+
+// En anglais : c'est ainsi que Letterboxd nomme les films (import).
+export async function searchMovie(query: string, year: number | null): Promise<MovieMatch[]> {
+  const data = await tmdbFetch<{ results: MovieMatch[] }>("/search/movie", {
+    query,
+    include_adult: "false",
+    language: "en-US",
+    ...(year ? { primary_release_year: String(year) } : {}),
+  });
+  return data.results;
+}
+
 export async function getPerson(id: number): Promise<{ id: number; name: string; profile_path: string | null }> {
   return tmdbFetch(`/person/${id}`);
 }

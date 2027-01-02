@@ -66,6 +66,15 @@ export default function RootLayout() {
                 }}
               />
               <Stack.Screen
+                name="import"
+                options={{
+                  headerShown: true,
+                  headerTitle: "",
+                  headerStyle: { backgroundColor: "#0B0F14" },
+                  headerTintColor: "#F5F7FA",
+                }}
+              />
+              <Stack.Screen
                 name="share"
                 options={{
                   headerShown: true,

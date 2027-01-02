@@ -55,6 +55,10 @@ export async function loadCommunityRatingsBackfillDone(): Promise<boolean> {
   return (await AsyncStorage.getItem(COMMUNITY_RATINGS_BACKFILL_KEY)) === "true";
 }
 
+export async function clearCommunityRatingsBackfillDone(): Promise<void> {
+  await AsyncStorage.removeItem(COMMUNITY_RATINGS_BACKFILL_KEY);
+}
+
 export async function saveCommunityRatingsBackfillDone(): Promise<void> {
   await AsyncStorage.setItem(COMMUNITY_RATINGS_BACKFILL_KEY, "true");
 }

@@ -16,6 +16,7 @@ import {
   upsertRemoteItem,
 } from "@/services/sharedList";
 import {
+  clearCommunityRatingsBackfillDone,
   loadCommunityRatingsBackfillDone,
   loadSharedListId,
   loadWatchedDateFixDone,
@@ -37,6 +38,7 @@ interface WatchlistContextValue {
   syncState: SyncState;
   getItem: (mediaType: MediaType, id: number) => WatchlistItem | undefined;
   upsertItem: (item: Omit<WatchlistItem, "addedAt">) => Promise<void>;
+  importItems: (incoming: WatchlistItem[]) => Promise<{ added: number; updated: number }>;
   removeItem: (mediaType: MediaType, id: number) => Promise<void>;
   setStatus: (mediaType: MediaType, id: number, status: WatchStatus) => Promise<void>;
   setRating: (mediaType: MediaType, id: number, rating: number) => Promise<void>;
@@ -175,6 +177,12 @@ export function WatchlistProvider({ children }: { children: ReactNode }) {
     };
   }, [sharedListId]);
 
+  const itemsRef = useRef(items);
+  useEffect(() => {
+    itemsRef.current = items;
+  }, [items]);
+  const [backfillRequest, setBackfillRequest] = useState(0);
+
   const value = useMemo<WatchlistContextValue>(
     () => ({
       items,
@@ -196,6 +204,53 @@ export function WatchlistProvider({ children }: { children: ReactNode }) {
         });
 
         if (sharedListId) await upsertRemoteItem(sharedListId, merged);
+      },
+      importItems: async (incoming) => {
+        // Relance le rattrapage de la moyenne communautaire, qui retente au
+        // prochain lancement si un envoi échoue.
+        await clearCommunityRatingsBackfillDone();
+
+        // L'analyse peut durer plusieurs minutes : on fusionne avec la liste
+        // actuelle, pas avec celle du moment où l'écran a été ouvert.
+        const current = itemsRef.current;
+        const changed: WatchlistItem[] = [];
+        let added = 0;
+        for (const item of incoming) {
+          const existing = current.find((entry) => sameEntry(entry, item.mediaType, item.id));
+          if (!existing) {
+            added++;
+            changed.push(item);
+            continue;
+          }
+          // Ce qui a été saisi dans CinéLog a priorité sur l'import.
+          const merged: WatchlistItem = {
+            ...existing,
+            status: item.status === "watched" ? "watched" : existing.status,
+            rating: existing.rating > 0 ? existing.rating : item.rating,
+            watchedAt: existing.watchedAt ?? item.watchedAt,
+          };
+          if (
+            merged.status !== existing.status ||
+            merged.rating !== existing.rating ||
+            merged.watchedAt !== existing.watchedAt
+          ) {
+            changed.push(merged);
+          }
+        }
+
+        setItems((prev) => {
+          const byKey = new Map(prev.map((entry) => [`${entry.mediaType}-${entry.id}`, entry]));
+          for (const item of changed) byKey.set(`${item.mediaType}-${item.id}`, item);
+          return [...byKey.values()];
+        });
+        setBackfillRequest((request) => request + 1);
+
+        if (sharedListId) {
+          // Toutes les écritures partent d'un coup, pour que la synchro ne
+          // reçoive pas un état partiel de la liste.
+          await Promise.all(changed.map((item) => upsertRemoteItem(sharedListId, item)));
+        }
+        return { added, updated: changed.length - added };
       },
       removeItem: async (mediaType, id) => {
         setItems((prev) => prev.filter((entry) => !sameEntry(entry, mediaType, id)));
@@ -369,7 +424,7 @@ export function WatchlistProvider({ children }: { children: ReactNode }) {
       cancelled = true;
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [isLoading, restoreSettled]);
+  }, [isLoading, restoreSettled, backfillRequest]);
 
   return <WatchlistContext.Provider value={value}>{children}</WatchlistContext.Provider>;
 }
